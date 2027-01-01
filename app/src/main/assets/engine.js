@@ -135,11 +135,11 @@ function strat(bars, p, x = {}) {
 }
 /* Buy the next candle's open, sell the next candle's open, all in or all out. fee is each way. carry is a yearly holding cost, such as eToro's overnight fee.
    fresh: ignore a signal that was already on at the start, as notifications do */
-function stratTest(r, rule, from, fee = .004, { carry = 0, fresh = 0 } = {}) {
+function stratTest(r, rule, from, fee = .004, { carry = 0, fresh = 0, size = null } = {}) {
   const b = r.b, n = b.length, mark = (D, ks) => { const o = new Array(n).fill(false); D.forEach(d => { if (ks.includes(d.k)) o[d.i] = true; }); return o; }, D = rule === 'macd' ? r.dM : r.dR, up = mark(D, ['rb', 'hb']), dn = mark(D, ['rs', 'hs']), trd = rule === 'trend', mo = trd || rule === 'vote' ? 1 : rule === 'fast' ? 2 : 0, E = i => trd ? r.tA[i] > r.tB[i] : mo ? r.V[i].n >= 4 : rule === 'note' ? r.great[i] : up[i] || (rule === 'mix' && r.great[i]), X = i => trd ? r.tA[i] < r.tB[i] : mo ? r.V[i].n <= mo : rule === 'note' ? r.gs[i] : dn[i];
   let s = b.findIndex(x => x.t >= from); if (s < 0) s = n; if (trd) s = Math.min(n, Math.max(s, 149)); let eq = 1, pk = 1, dd = 0, inn = 0, pos = null, hp = 0, hd = 0, armed = !fresh; const hc = (t0, t1) => 1 - carry * Math.max(0, t1 - t0) / (365 * DAY), tr = [], sl = mo ? (r.p.sl || 0) / 100 : 0;
-  for (let i = s; i < n; i++) { if (pos && sl && b[i].l <= pos.stop) { const g = Math.min(b[i].o, pos.stop) * .998 * (1 - fee) / pos.p * hc(pos.t, b[i].t); tr.push({ a: pos.t, z: b[i].t, g: g - 1, st: 1, p: pos.p }); eq *= g; pos = null; armed = false; } if (mo && X(i)) armed = true; const v = pos ? eq * b[i].c / pos.p * hc(pos.t, b[i].t) : eq; pk = Math.max(pk, v); dd = Math.min(dd, v / pk - 1); hp = Math.max(hp, b[i].c); hd = Math.min(hd, b[i].c / hp - 1); if (pos) { inn++; pos.lo = Math.min(pos.lo, b[i].l); } if (i + 1 >= n) break; if (!pos && armed && E(i)) pos = { stop: b[i + 1].o * (1 - sl), p: b[i + 1].o * (1 + fee), t: b[i + 1].t, lo: b[i + 1].o }; else if (pos && X(i)) { const g = b[i + 1].o * (1 - fee) / pos.p * hc(pos.t, b[i + 1].t); tr.push({ a: pos.t, z: b[i + 1].t, g: g - 1, p: pos.p, lo: pos.lo / pos.p - 1 }); eq *= g; pos = null; } }
-  let open = null; if (pos) { const g = b[n - 1].c * (1 - fee) / pos.p * hc(pos.t, b[n - 1].t); open = { a: pos.t, g: g - 1, p: pos.p, lo: pos.lo / pos.p - 1 }; eq *= g; }
+  for (let i = s; i < n; i++) { if (pos && sl && b[i].l <= pos.stop) { const g = Math.min(b[i].o, pos.stop) * .998 * (1 - fee) / pos.p * hc(pos.t, b[i].t); tr.push({ a: pos.t, z: b[i].t, g: g - 1, st: 1, p: pos.p, w: pos.w }); eq *= 1 + pos.w * (g - 1); pos = null; armed = false; } if (mo && X(i)) armed = true; const v = pos ? eq * (1 + pos.w * (b[i].c / pos.p * hc(pos.t, b[i].t) - 1)) : eq; pk = Math.max(pk, v); dd = Math.min(dd, v / pk - 1); hp = Math.max(hp, b[i].c); hd = Math.min(hd, b[i].c / hp - 1); if (pos) { inn++; pos.lo = Math.min(pos.lo, b[i].l); } if (i + 1 >= n) break; if (!pos && armed && E(i)) pos = { w: size ? size[i] : 1, stop: b[i + 1].o * (1 - sl), p: b[i + 1].o * (1 + fee), t: b[i + 1].t, lo: b[i + 1].o }; else if (pos && X(i)) { const g = b[i + 1].o * (1 - fee) / pos.p * hc(pos.t, b[i + 1].t); tr.push({ a: pos.t, z: b[i + 1].t, g: g - 1, p: pos.p, lo: pos.lo / pos.p - 1, w: pos.w }); eq *= 1 + pos.w * (g - 1); pos = null; } }
+  let open = null; if (pos) { const g = b[n - 1].c * (1 - fee) / pos.p * hc(pos.t, b[n - 1].t); open = { a: pos.t, g: g - 1, p: pos.p, lo: pos.lo / pos.p - 1, w: pos.w }; eq *= 1 + pos.w * (g - 1); }
   const W = tr.filter(t => t.g > 0), Z = tr.filter(t => t.g <= 0), av = a => a.length ? a.reduce((x, y) => x + y.g, 0) / a.length : NaN;
   return { aw: av(W), al: av(Z), stops: tr.filter(t => t.st).length, worst: Math.min(0, ...tr.map(t => t.g)), yr: tr.length / Math.max(.1, (n - s) / 365), ret: eq - 1, hold: s < n ? b[n - 1].c / b[s].o - 1 : NaN, dd, hdd: hd, tr, open, won: tr.filter(t => t.g > 0).length, inn: inn / Math.max(1, n - s), from: b[s]?.t };
 }
@@ -149,21 +149,41 @@ function groupTest(M, from) {
   const N = M.length, t0 = Math.max(from, ...M.map(m => m.X.from || 0)), ev = [], days = new Set(), px_ = M.map(m => new Map(m.b.map(x => [x.t, x]))); M.forEach((m, j) => { m.b.forEach(x => x.t >= t0 && days.add(x.t)); m.X.tr.concat(m.X.open || []).forEach(t => { if (t.a >= t0) ev.push({ t: t.a, j, k: 1, tr: t }); if (t.a >= t0 && t.z) ev.push({ t: t.z, j, k: 0, tr: t }); }); });
   const D = [...days].sort((a, b) => a - b), pos = M.map(() => null), last = M.map(() => NaN), first = M.map(() => NaN); let cash = 1, pk = 1, dd = 0, hpk = 0, hdd = 0, e = 0, n = 0, won = 0, both = 0, v = 1, h = 1; ev.sort((a, b) => a.t - b.t || a.k - b.k);
   const val = j => pos[j] ? pos[j].s * last[j] / pos[j].tr.p * (1 - (M[j].carry || 0) * Math.max(0, pos[j].now - pos[j].tr.a) / (365 * DAY)) : 0;
-  D.forEach(t => { while (e < ev.length && ev[e].t <= t) { const q = ev[e++]; if (q.k) { const eq = cash + M.reduce((s, _, j) => s + val(j), 0), s = Math.min(cash, eq / N); cash -= s; pos[q.j] = { s, tr: q.tr, now: t }; last[q.j] = px_[q.j].get(t)?.o ?? last[q.j]; } else if (pos[q.j]) { cash += pos[q.j].s * (1 + q.tr.g); pos[q.j] = null; n++; if (q.tr.g > 0) won++; } }
+  D.forEach(t => { while (e < ev.length && ev[e].t <= t) { const q = ev[e++]; if (q.k) { const eq = cash + M.reduce((s, _, j) => s + val(j), 0), s = Math.min(cash, eq / N * (q.tr.w ?? 1)); cash -= s; pos[q.j] = { s, tr: q.tr, now: t }; last[q.j] = px_[q.j].get(t)?.o ?? last[q.j]; } else if (pos[q.j]) { cash += pos[q.j].s * (1 + q.tr.g); pos[q.j] = null; n++; if (q.tr.g > 0) won++; } }
     M.forEach((_, j) => { const x = px_[j].get(t); if (x) { last[j] = x.c; if (!ok(first[j])) first[j] = x.o; if (pos[j]) pos[j].now = t; } }); v = cash + M.reduce((s, _, j) => s + val(j), 0); pk = Math.max(pk, v); dd = Math.min(dd, v / pk - 1); h = M.reduce((s, _, j) => s + (ok(first[j]) ? last[j] / first[j] : 1), 0) / N; hpk = Math.max(hpk, h); hdd = Math.min(hdd, h / hpk - 1); if (pos.filter(Boolean).length > 1) both++; });
   const yr = D.length ? (D.at(-1) - D[0]) / (365.25 * DAY) : 1; return { ret: v - 1, hold: h - 1, dd, hdd, n, won, yr: n / Math.max(.1, yr), from: D[0], both: both / Math.max(1, D.length), open: pos.filter(Boolean).length };
 }
-/* one trade in money. amt is what the person put in, lev its leverage, cost = {fee each way, carry a year}. Profit is after estimated costs */
+/* ---------- Money ----------
+   t = {e price paid, amt money put in, lev leverage, d 1 for a buy or -1 for a sell, t time opened, stop, tp target, days planned, cost}
+   cost = {fee: share of the trade value each way, night: dollars per ounce per night} */
+const dir = t => t.d === -1 ? -1 : 1;
+/* eToro charges open trades at 21:00 GMT, Monday to Friday. Gold pays three nights on Wednesday, which covers the weekend */
+function nights(t0, t1) { let n = 0; for (let k = Math.floor((t0 - 21 * 36e5) / DAY) * DAY + 21 * 36e5; k <= t1; k += DAY) if (k > t0) { const w = new Date(k).getUTCDay(); n += w === 0 || w === 6 ? 0 : w === 3 ? 3 : 1; } return n; }
+/* the share of the trade's value lost or gained if the price goes from e to x and the trade runs for n nights */
+const netShare = (e, x, d, cost, n) => d * (x / e - 1) - (cost.fee || 0) * (1 + x / e) - (cost.night || 0) * n / e;
+/* UK rules make a broker close leveraged trades once the money behind them has halved. This assumes no spare cash in the account */
+const closeAt = (e, d, L) => L > 1 ? e * (1 - d * .5 / L) : NaN;
 function money(t, c, now) {
-  const L = t.lev || 1, big = (t.amt || 0) * L, r = c / t.e, cost = t.cost || {}, fee = big * (cost.fee || 0), run = big * (cost.carry || 0) * Math.max(0, now - t.t) / (365 * DAY), calc = q => big * (q - 1) - fee - big * q * (cost.fee || 0) - run, pl = calc(r);
-  return { pl, worth: (t.amt || 0) + pl, costs: fee + big * r * (cost.fee || 0) + run, g: t.amt ? pl / t.amt : r - 1, risk: t.stop > 0 ? calc(t.stop / t.e) : NaN };
+  const d = dir(t), L = t.lev || 1, big = (t.amt || 0) * L, cost = t.cost || {}, n = nights(t.t, now), g = netShare(t.e, c, d, cost, n), pl = Math.max(big * g, -(t.amt || 0)), run = big * (cost.night || 0) * n / t.e;
+  return { pl, worth: (t.amt || 0) + pl, n, run, costs: big * (cost.fee || 0) * (1 + c / t.e) + run, g: t.amt ? pl / t.amt : g * L, move: d * (c / t.e - 1), risk: t.stop > 0 ? Math.max(-(t.amt || 0), big * netShare(t.e, t.stop, d, cost, n)) : NaN, win: t.tp > 0 ? big * netShare(t.e, t.tp, d, cost, n) : NaN, close: closeAt(t.e, d, L) };
 }
+/* size a trade so that the stop costs the chosen share of the account, with costs included */
+function planTrade({ acc, risk, d = 1, e, stop, lev = 1, days = 0, tgt = 0, amt = 0, cost = {}, now = 0 }) {
+  const n = nights(now, now + days * DAY), sp = e * (1 - d * stop / 100), tp = tgt > 0 ? e * (1 + d * tgt / 100) : 0, lossS = -netShare(e, sp, d, cost, n), want = acc * risk / 100, fit = stop > 0 && acc > 0 ? Math.min(acc, want / lossS / lev) : 0, put = amt > 0 ? amt : fit, big = put * lev, f = cost.fee || 0, nn = (cost.night || 0) * n / e, cl = closeAt(e, d, lev);
+  return { n, put, big, units: big / e, stop: sp, tp, fit, want, capped: amt <= 0 && want / lossS / lev > acc + 1e-9, loss: stop > 0 ? Math.min(put, big * lossS) : put, night: big * (cost.night || 0) * n / e, perNight: big * (cost.night || 0) / e, fees: 2 * big * f, win: tp ? big * netShare(e, tp, d, cost, n) : NaN, even: e * (d + f + nn) / (d - f), close: cl, past: lev > 1 && (stop <= 0 || d * (sp - cl) <= 0), tight: lev > 1 && stop > 0 && d * (sp - cl) > 0 && stop / 100 > .4 / lev, maxLev: stop > 0 ? Math.max(1, Math.floor(.4 / (stop / 100))) : 1 };
+}
+/* how far the price went against a trade within N days, for every start day of the last year */
+function against(day, N, d) { const r = []; for (let i = Math.max(0, day.length - 365 - N - 2); i < day.length - N - 1; i++) { const o = day[i + 1].o; let w = 0; for (let j = i + 1; j <= i + N; j++) w = Math.max(w, d > 0 ? 1 - day[j].l / o : day[j].h / o - 1); r.push(w); } return r.sort((a, b) => a - b); }
+/* the most to put in, from how much the price has swung in the last 30 days. Tested on ten coins: smaller falls on all ten */
+function swingSize(b) { const c = b.map(x => x.c), r = c.map((x, i) => i ? Math.log(x / c[i - 1]) : 0); return c.map((_, i) => { if (i < 30) return 1; let m = 0, v = 0; for (let k = i - 29; k <= i; k++) m += r[k] / 30; for (let k = i - 29; k <= i; k++) v += (r[k] - m) ** 2 / 30; return Math.min(1, .5 / Math.sqrt(v * 365)); }); }
 /* what the strategy would have done with the same entry: leave at the first exit signal or stop touch */
 function ruleExit(t, day, p, now) {
-  const r = strat(day, { ...p, sl: 0 }, { now, ms: DAY }), b = r.b, k = t.k || 1, stop = (t.stop0 ?? t.stop ?? 0) / k; let j = 0, armed = false; while (j < b.length - 1 && b[j + 1].t + DAY <= t.t) j++;
-  for (let i = j; i < b.length; i++) { if (stop > 0 && b[i].t >= t.t && b[i].l <= stop) return { x: Math.min(b[i].o, stop) * k, z: b[i].t, why: 'stop' }; if (!r.off(i)) armed = true; else if (armed && i > j) return { x: (day[i + 1]?.o ?? b[i].c) * k, z: b[i].t + DAY, why: 'signal' }; }
+  const r = strat(day, { ...p, sl: 0 }, { now, ms: DAY }), b = r.b, k = t.k || 1, d = dir(t), stop = (t.stop0 ?? t.stop ?? 0) / k, out = outOf(r, d); let j = 0, armed = false; while (j < b.length - 1 && b[j + 1].t + DAY <= t.t) j++;
+  for (let i = j; i < b.length; i++) { if (stop > 0 && b[i].t >= t.t && (d > 0 ? b[i].l <= stop : b[i].h >= stop)) return { x: (d > 0 ? Math.min(b[i].o, stop) : Math.max(b[i].o, stop)) * k, z: b[i].t, why: 'stop' }; if (!out(i)) armed = true; else if (armed && i > j) return { x: (day[i + 1]?.o ?? b[i].c) * k, z: b[i].t + DAY, why: 'signal' }; }
   return { x: (day.at(-1)?.c ?? t.e) * k, z: now, why: '' };
 }
+/* the exit for a sell is the mirror image: the trend turning up */
+const outOf = (r, d) => d > 0 ? r.off : i => r.p.tr ? r.tA[i] > r.tB[i] : r.V[i].n >= 3;
 /* ---------- Price and line alerts, shared with the background check ---------- */
 const lineAt = (l, t) => { const [p, q] = l.pts, f = q && q.t !== p.t ? (t - p.t) / (q.t - p.t) : 0; if (!q) return p.p; return l.log && p.p > 0 && q.p > 0 ? Math.exp(Math.log(p.p) + (Math.log(q.p) - Math.log(p.p)) * f) : p.p + (q.p - p.p) * f; };
 const alertKey = a => ['alert', a.id, a.set || 0].join('|');
@@ -174,21 +194,27 @@ function alertCheck(alerts, data) {
 }
 const snum = v => v >= 1000 ? Math.round(v).toLocaleString('en-GB') : +v.toPrecision(4);
 const why = (r, i) => r.p.tr ? `The 50-day average (${snum(r.tA[i])}) is ${r.tA[i] > r.tB[i] ? 'above' : 'under'} the 150-day average (${snum(r.tB[i])}).` : `${r.V[i].n} of 4 momentum signals agree.`;
-/* A trade the person has told us about: t = {e: price paid, t: time, stop, s: time the stop was last set}.
-   The exit counts only after the rule has been "in" at some close since the trade began, so buying a dip is not told to sell at once. */
+/* A trade the person has told us about. The exit counts only after the rule has agreed with the trade at some close since it began,
+   so buying a dip is not told to sell at once. Everything is compared in the broker's price: k turns Quadra's price into it */
 function tradeRead(t, day, hour, p, now, price) {
-  const r = strat(day, { ...p, sl: 0 }, { now, ms: DAY }), n = r.b.length, i = n - 1; let j = 0; while (j < i && r.b[j + 1].t + DAY <= t.t) j++;
-  let armed = false; for (let k = j; k < n; k++) if (!r.off(k)) armed = true;
-  const from = Math.max(t.t, t.s || 0), k_ = t.k || 1, c = (price || hour.at(-1)?.c || day.at(-1)?.c) * k_, low = Math.min(c, k_ * Math.min(1e15, ...hour.filter(b => b.t >= from).map(b => b.l), ...day.filter(b => b.t >= from).map(b => b.l)));
-  return { r, i, armed, exit: armed && i >= 0 && r.off(i), low, c, hit: t.stop > 0 && low <= t.stop, gain: c / t.e - 1, at: r.b[i]?.t };
+  const r = strat(day, { ...p, sl: 0 }, { now, ms: DAY }), n = r.b.length, i = n - 1, d = dir(t), out = outOf(r, d); let j = 0; while (j < i && r.b[j + 1].t + DAY <= t.t) j++;
+  let armed = false; for (let k = j; k < n; k++) if (!out(k)) armed = true;
+  const since = t0 => { const k = t.k || 1, now_ = price || hour.at(-1)?.c || day.at(-1)?.c, B = [...hour, ...day].filter(b => b.t >= t0); return { lo: k * Math.min(now_, ...B.map(b => b.l)), hi: k * Math.max(now_, ...B.map(b => b.h)) }; }, c = (price || hour.at(-1)?.c || day.at(-1)?.c) * (t.k || 1);
+  const S_ = since(Math.max(t.t, t.s || 0)), A = since(t.t), P_ = since(Math.max(t.t, t.ts || 0)), cl = closeAt(t.e, d, t.lev || 1), past = (w, x) => d > 0 ? w.lo <= x : w.hi >= x;
+  return { r, i, armed, exit: armed && i >= 0 && out(i), low: d > 0 ? S_.lo : S_.hi, c, hit: t.stop > 0 && past(S_, t.stop), won: t.tp > 0 && (d > 0 ? P_.hi >= t.tp : P_.lo <= t.tp), best: d > 0 ? P_.hi : P_.lo, closed: ok(cl) && past(A, cl), near: ok(cl) && d * (t.e - c) >= .7 * Math.abs(t.e - cl), cl, late: t.days > 0 && now > t.t + t.days * DAY, gain: d * (c / t.e - 1), at: r.b[i]?.t };
 }
 const cash = (v, c = '$', sign) => !ok(v) ? '–' : `${v < 0 ? '−' : sign ? '+' : ''}${c}${Math.abs(v).toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const gainS = g => `${g >= 0 ? '+' : '−'}${Math.abs(g * 100).toFixed(1)}%`;
-/* exit notices for open trades. Each repeats once a day until the person says they have sold */
+/* notices for open trades. Each repeats once a day until the person says the trade is closed */
 function tradeCheck(cfg, data, now, test, price = {}) {
-  const out = []; (cfg.trades || []).forEach((t, j) => { const d = data[j]; if (!d?.day?.length) return; const map = a => (a || []).map(k => Array.isArray(k) ? { t: k[0] * 1e3, o: +k[1], h: +k[2], l: +k[3], c: +k[4], v: +k[6] } : k), x = tradeRead(t, map(d.day), map(d.hour), { ...cfg.p, tr: t.tr, vx: t.vx ?? cfg.p?.vx ?? 1 }, now, price[t.id]), mine = `You bought at ${snum(t.e)}, so this trade is ${gainS(x.gain)} before fees at ${snum(x.c)}.${t.amt ? ` Profit or loss after costs: ${cash(money(t, x.c, now).pl, t.ccy, 1)} on ${cash(t.amt, t.ccy)}.` : ''}`, k = [t.id, 'trade', t.t];
-    if (test) out.push({ key: 'ttest' + now + t.id, title: `${t.n}: watching your trade`, text: `Reading now: ${x.hit ? 'stop touched' : x.exit ? 'exit' : 'hold'}. ${why(x.r, x.i)} ${mine}` });
-    else { if (x.hit) out.push({ key: [...k, 'stop', Math.floor(now / DAY)].join('|'), up: -1, title: `${t.n}: your stop was touched`, text: `The price reached ${snum(x.low)}. Your stop is ${snum(t.stop)}. ${mine} Check whether the stop order on your exchange filled.` }); if (x.exit) out.push({ key: [...k, 'exit', x.at].join('|'), up: -1, title: `${t.n}: exit signal`, text: `${why(x.r, x.i)} ${mine} The strategy would sell now. You decide. Tap I've sold in Quadra to stop these messages.` }); } });
+  const out = []; (cfg.trades || []).forEach((t, j) => { const q = data[j]; if (!q?.day?.length) return; const x = tradeRead(t, bars_(q.day), bars_(q.hour), { ...cfg.p, tr: t.tr, vx: t.vx ?? cfg.p?.vx ?? 1 }, now, price[t.id]), m = money(t, x.c, now), k = [t.id, 'trade', t.t], today = Math.floor(now / DAY), mine = `You ${dir(t) > 0 ? 'bought' : 'sold'} at ${snum(t.e)}. Price now ${snum(x.c)}. ${t.amt ? `Profit or loss after costs: ${cash(m.pl, t.ccy, 1)} on ${cash(t.amt, t.ccy)}.` : `That is ${gainS(x.gain)} before costs.`}`, put = (kind, day, up, title, text) => out.push({ key: [...k, kind, day].join('|'), up, title: `${t.n}: ${title}`, text });
+    if (test) return out.push({ key: 'ttest' + now + t.id, title: `${t.n}: watching your trade`, text: `Reading now: ${x.hit ? 'stop touched' : x.won ? 'target reached' : x.exit ? 'exit' : 'hold'}. ${why(x.r, x.i)} ${mine}` });
+    if (x.closed && !x.hit) put('closed', today, -1, 'your broker may have closed this', `The price passed ${snum(x.cl)}, where a trade with ${t.lev} times leverage runs out of money behind it. ${mine} Check the trade now.`);
+    else if (x.near && !x.hit) put('near', today, -1, 'close to being closed out', `At ${snum(x.cl)} your broker can close this trade for you. ${mine}`);
+    if (x.hit) put('stop', today, -1, 'your stop was touched', `The price reached ${snum(x.low)}. Your stop is ${snum(t.stop)}. ${mine} Check whether your stop order filled.`);
+    if (x.won) put('target', today, 1, 'your target was reached', `The price reached ${snum(x.best)}. Your target is ${snum(t.tp)}. ${mine} You decide whether to take it.`);
+    if (x.exit) put('exit', x.at, -1, 'exit signal', `${why(x.r, x.i)} ${mine} The strategy would close this now. You decide. Tap I've closed it in Quadra to stop these messages.`);
+    if (x.late) put('late', today, -1, 'past your planned time', `You planned ${t.days} day${t.days === 1 ? '' : 's'}. ${m.run > 0 ? `Overnight fees so far: about ${cash(m.run, t.ccy)}. ` : ''}${mine}`); });
   return out;
 }
 /* what to notify: signals from the last two closed candles that are new since notifications were switched on */

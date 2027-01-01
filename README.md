@@ -5,6 +5,7 @@ Live charts for crypto, forex, commodities and shares, on your phone or in a bro
 - 54 indicators and 83 drawing tools
 - Price and trend-line alerts, bar replay, and up to four linked charts
 - A momentum strategy, a separate trend rule for gold, buy zones and stop losses, all with past results and notifications after each daily close
+- A trade planner: size, stop, close-out price, overnight cost and break-even, for buys and sells
 - Your trades: amount invested, profit after costs, a journal that compares your exits with the strategy's, and a live record of the signals
 - Open trades: enter what you paid and get an exit notification on a sell signal or a touched stop
 - Automatic support and resistance, and a summary of what the indicators show
