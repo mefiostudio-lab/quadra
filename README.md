@@ -2,7 +2,7 @@
 
 Live charts for crypto, forex, commodities and shares, on your phone or in a browser.
 
-- 50 indicators and 83 drawing tools
+- 53 indicators and 83 drawing tools
 - Price and trend-line alerts, bar replay, and up to four linked charts
 - Automatic support and resistance, and a summary of what the indicators show
 
@@ -18,7 +18,7 @@ Live charts for crypto, forex, commodities and shares, on your phone or in a bro
 
 ## Prices
 
-Crypto is live straight from Binance and needs no account. Forex, shares and other commodities need your own free data key, which you add in Settings. Keep your key private. Until you add one, those markets show sample prices marked "Sample data".
+Crypto, main currency pairs, gold and some US shares are live from Kraken with no account. Silver, platinum and Palantir come from Binance, and market totals from CoinGecko. The US Dollar Index and some Bitcoin pairs are calculated from Kraken prices. Other shares need your own free data key, which you add in Settings. Keep your key private. Until you add one, those markets show sample prices marked "Sample data".
 
 Your drawings, alerts and keys stay on your own device. Alerts work while Quadra is open.
 
