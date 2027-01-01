@@ -35,7 +35,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
 /**
- * Checks the strategy after each daily close, even when Quadra is not open.
+ * Checks the strategy after each daily close, and any open trade more often, even when Quadra is not open.
  * It downloads Kraken's candles and runs engine.js, the same rules the chart uses.
  */
 public class StrategyWorker extends Worker {
@@ -46,11 +46,13 @@ public class StrategyWorker extends Worker {
         super(context, params);
     }
 
-    /** Start or stop the hourly look. It only downloads prices once per daily close. */
+    /** Start or stop the background look. Signals need one download per daily close. An open trade is checked about every 15 minutes, the shortest Android allows. */
     static void schedule(Context c, String config) {
-        boolean any = false;
+        boolean any = false, trade = false;
         try {
-            any = new JSONObject(config).getJSONArray("items").length() > 0;
+            JSONObject j = new JSONObject(config);
+            trade = trades(j).length() > 0;
+            any = trade || j.getJSONArray("items").length() > 0;
         } catch (Exception ignored) { }
         SharedPreferences p = Notes.prefs(c);
         if (!config.equals(p.getString("config", ""))) p.edit().putString("config", config).putLong("day", 0).apply();
@@ -59,14 +61,19 @@ public class StrategyWorker extends Worker {
             w.cancelUniqueWork(NAME);
             return;
         }
-        w.enqueueUniquePeriodicWork(NAME, ExistingPeriodicWorkPolicy.KEEP,
-                new PeriodicWorkRequest.Builder(StrategyWorker.class, 1, TimeUnit.HOURS).setConstraints(online()).build());
+        w.enqueueUniquePeriodicWork(NAME, ExistingPeriodicWorkPolicy.UPDATE,
+                new PeriodicWorkRequest.Builder(StrategyWorker.class, trade ? 15 : 60, TimeUnit.MINUTES).setConstraints(online()).build());
     }
 
     static void test(Context c) {
         WorkManager.getInstance(c).enqueue(new OneTimeWorkRequest.Builder(StrategyWorker.class)
                 .setInitialDelay(15, TimeUnit.SECONDS).setConstraints(online())
                 .setInputData(new Data.Builder().putBoolean("test", true).build()).build());
+    }
+
+    private static JSONArray trades(JSONObject config) {
+        JSONArray a = config.optJSONArray("trades");
+        return a == null ? new JSONArray() : a;
     }
 
     private static Constraints online() {
@@ -83,16 +90,25 @@ public class StrategyWorker extends Worker {
         long now = System.currentTimeMillis(), day = now / DAY;
         if (config.isEmpty()) return Result.success();
         // once per daily close, and give Kraken five minutes to finish the candle
-        if (!test && (p.getLong("day", 0) == day || now % DAY < 300000L)) return Result.success();
+        boolean daily = test || (p.getLong("day", 0) != day && now % DAY >= 300000L);
         try {
-            JSONArray items = new JSONObject(config).getJSONArray("items"), data = new JSONArray();
-            for (int i = 0; i < items.length(); i++) {
+            JSONObject cfg = new JSONObject(config);
+            JSONArray items = cfg.getJSONArray("items"), trades = trades(cfg), data = new JSONArray(), open = new JSONArray();
+            if (!daily && trades.length() == 0) return Result.success();
+            for (int i = 0; i < trades.length(); i++) {
+                JSONObject it = trades.getJSONObject(i), d = new JSONObject();
+                d.put("day", candles(it, 1440));
+                d.put("hour", candles(it, 60));
+                open.put(d);
+            }
+            for (int i = 0; daily && i < items.length(); i++) {
                 JSONObject it = items.getJSONObject(i), d = new JSONObject();
                 d.put("day", candles(it, 1440));
                 d.put("week", candles(it, 10080));
                 data.put(d);
             }
-            String out = run(c, "JSON.stringify(bgCheck(" + config + "," + data + "," + now + "," + test + "))");
+            String out = run(c, "JSON.stringify(bgCheck(" + config + "," + data + "," + now + "," + test
+                    + ").concat(tradeCheck(" + config + "," + open + "," + now + "," + test + ")))");
             JSONArray found = new JSONArray(out);
             int sent = 0;
             for (int i = 0; i < found.length(); i++) {
@@ -105,7 +121,7 @@ public class StrategyWorker extends Worker {
             SharedPreferences.Editor e = p.edit().putString("status", "Last background check: "
                     + DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(new Date(now))
                     + (test ? " (test)." : sent == 0 ? ", nothing new." : ", " + sent + " sent."));
-            if (!test) e.putLong("day", day);
+            if (daily && !test) e.putLong("day", day);
             e.apply();
             return Result.success();
         } catch (Exception x) {
