@@ -57,9 +57,10 @@ let S = fresh(), canSave = true;
 try { const j = JSON.parse(localStorage.getItem(KEY) || localStorage.getItem(OLD)); if (j && j.ch) { S = { ...S, ...j, v: j.v || 1 }; if (S.v < 2) migrate(S); } } catch { canSave = false; }
 S.extra.forEach(x => symBy(x.id) || SYM.push(x));
 S.ch.forEach(c => { if (!symBy(c.sym)) c.sym = 'K:BTC/USD'; c.inds = c.inds.filter(i => INDBY[i.k]); });
-let saveT; const save = () => { clearTimeout(saveT); saveT = setTimeout(flush, 250); };
+/* saves at once, then at most every quarter second while changes keep coming */
+let saveT = 0, saveMore = false; const save = () => { if (saveT) { saveMore = true; return; } flush(); saveT = setTimeout(() => { saveT = 0; if (saveMore) { saveMore = false; save(); } }, 250); };
 const flush = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); canSave = true; } catch { canSave = false; } };
-addEventListener('pagehide', flush);
+addEventListener('pagehide', () => saveMore && flush()); document.addEventListener('visibilitychange', () => document.hidden && saveMore && flush());
 const toast = (t, ms = 4500) => { const d = document.createElement('div'); d.textContent = t; $('#toast').append(d); setTimeout(() => d.remove(), ms); };
 function theme() { const m = S.theme === 'auto' ? (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark') : S.theme, [up, down] = (UPDN[S.cols] || UPDN.classic)[m]; TH = { ...THEMES[m], up, down }; for (const k in TH) document.documentElement.style.setProperty('--' + k, TH[k]); document.documentElement.style.colorScheme = m; try { window.AndroidBridge?.bars(m === 'light', TH.panel); } catch { } charts.forEach(c => c.dirty()); }
 const col = c => c === 'ink' ? TH.ink : c === 'up' ? TH.up : c === 'down' ? TH.down : typeof c === 'number' ? IC[c % IC.length] : c;
