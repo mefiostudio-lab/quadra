@@ -5,6 +5,7 @@ Live charts for crypto, forex, commodities and shares, on your phone or in a bro
 - 54 indicators and 83 drawing tools
 - Price and trend-line alerts, bar replay, and up to four linked charts
 - A momentum strategy, a separate trend rule for gold, buy zones and stop losses, all with past results and notifications after each daily close
+- Your trades: amount invested, profit after costs, a journal that compares your exits with the strategy's, and a live record of the signals
 - Open trades: enter what you paid and get an exit notification on a sell signal or a touched stop
 - Automatic support and resistance, and a summary of what the indicators show
 
@@ -22,7 +23,7 @@ Live charts for crypto, forex, commodities and shares, on your phone or in a bro
 
 Crypto, main currency pairs, gold and some US shares are live from Kraken with no account. Silver, platinum and Palantir come from Binance, and market totals from CoinGecko. The US Dollar Index and some Bitcoin pairs are calculated from Kraken prices. Other shares need your own free data key, which you add in Settings. Keep your key private. Until you add one, those markets show sample prices marked "Sample data".
 
-Your drawings, alerts and keys stay on your own device. Price alerts work while Quadra is open. Strategy notifications also work when the Android app is closed.
+Your drawings, alerts and keys stay on your own device. In the Android app, price alerts and strategy notifications also work when Quadra is closed.
 
 Quadra shows past and current prices. It does not give financial advice and cannot place trades.
 
