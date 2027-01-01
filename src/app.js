@@ -73,9 +73,9 @@ const sockOf = s => ({ bn: sBN, bf: sBF, kr: sKR, calc: sKR })[s.src];
 function fromLegs(id) { SYM.forEach(s => { if (s.src !== 'calc' || !s.legs.some(l => l[0] === id)) return; const p = calcNow(s, 'p'); if (!ok(p)) return; quote(s.id, p, { o: calcNow(s, 'o') }); charts.forEach(c => { if (c.sym === s && !c.sample && c.all.length) c.tick(p, Date.now() + clockOff); }); }); }
 /* today's opening prices (00:00 UTC), for the change column */
 async function opens() { const l = new Set(); S.watch.map(symBy).filter(Boolean).forEach(s => s.src === 'kr' ? l.add(s) : s.src === 'calc' && s.legs.forEach(x => l.add(symBy(x[0])))); for (const tok of [0, 1]) { const g = [...l].filter(s => !!s.tok === !!tok); if (!g.length) continue; try { const r = await krGet('Ticker', { pair: g.map(s => s.r).join(','), ...(tok ? { asset_class: 'tokenized_asset' } : {}) }), alt = k => k.replace(/^X(XBT|ETH|LTC|XRP|ETC)([XZ])/, '$1$2').replace(/^Z(USD|EUR|GBP)Z/, '$1Z').replace(/[XZ](USD|EUR|XBT|ETH|JPY|CAD)$/, '$1'); Object.entries(r).forEach(([k, v]) => { const s = g.find(s => s.r === k || s.r === alt(k)); if (s) { quote(s.id, quotes[s.id]?.p || +v.c[0], { o: +v.o }); } }); g.forEach(s => fromLegs(s.id)); } catch { } } }
-async function metals() { if (document.hidden) return; for (const s of S.watch.map(symBy).filter(s => s?.src === 'bf')) try { const b = (await fetchBars(s, tfBy('1D'), 0, 1)).at(-1); if (b) quote(s.id, b.c, { o: b.o }); } catch { } }
-async function caps() { if (document.hidden || !S.watch.some(x => x.startsWith('G:'))) return; try { const g = (await (await fetch('https://api.coingecko.com/api/v3/global')).json()).data, t = g.total_market_cap.usd, b = g.market_cap_percentage.btc, c = g.market_cap_change_percentage_24h_usd; quote('G:BTC.D', b); quote('G:TOTAL', t, { o: t / (1 + c / 100) }); quote('G:TOTAL2', t * (1 - b / 100)); } catch { } }
-setInterval(opens, 3e5); setInterval(caps, 15e4); setInterval(metals, 6e4);
+async function metals(first) { if (document.hidden && !first) return; for (const s of S.watch.map(symBy).filter(s => s?.src === 'bf')) try { const b = (await fetchBars(s, tfBy('1D'), 0, 1)).at(-1); if (b) quote(s.id, b.c, { o: b.o }); } catch { } }
+async function caps(first) { if ((document.hidden && !first) || !S.watch.some(x => x.startsWith('G:'))) return; try { const g = (await (await fetch('https://api.coingecko.com/api/v3/global')).json()).data, t = g.total_market_cap.usd, b = g.market_cap_percentage.btc, c = g.market_cap_change_percentage_24h_usd; quote('G:BTC.D', b); quote('G:TOTAL', t, { o: t / (1 + c / 100) }); quote('G:TOTAL2', t * (1 - b / 100)); } catch { } }
+setInterval(opens, 3e5); setInterval(() => caps(), 15e4); setInterval(() => metals(), 6e4);
 /* once a minute, put Kraken charts right against its own record */
 setInterval(async () => { if (document.hidden) return; for (const c of charts) { const s = c.sym; if (s.src !== 'kr' || c.sample || c.rep || c.all.length < 3 || Array.isArray(KI[c.cfg.tf])) continue; try { const k = s.id + c.cfg.tf, b = await krBars(s, c.tf, c.all.at(-2).t - 1); if (k === c.sym.id + c.cfg.tf) b.forEach(x => c.bar(x)); } catch { } } }, 6e4);
 const tdTick = (s, p, t, v) => { charts.forEach(c => { if (c.sym.id === s.id && !c.sample && c.all.length) { c.tick(p, t, v); if (c.st !== 'live') { c.st = 'live'; c.legend(); } } }); quote(s.id, p); };
@@ -209,8 +209,9 @@ document.addEventListener('keydown', e => {
 ['#top', '#rail', '#foot', '#sel'].forEach(q => $(q).addEventListener('wheel', e => { const b = e.currentTarget; if (b.scrollWidth > b.clientWidth && !e.deltaX) { b.scrollLeft += e.deltaY; e.preventDefault(); } }, { passive: false }));
 matchMedia('(prefers-color-scheme: light)').addEventListener('change', theme);
 addEventListener('online', () => charts.forEach(c => c.load(true)));
-document.addEventListener('visibilitychange', () => { if (!document.hidden) charts.forEach(c => { if (sockOf(c.sym) && !sockOf(c.sym).up && !c.sample) c.load(true); c.dirty(); }); });
-theme(); active = Math.min(S.act || 0, S.lay === 'l4' ? 3 : S.lay === 'l1' ? 0 : 1); layout(S.lay); foot(); opens(); caps(); metals(); save(); if (!S.seen) welcome(); setTimeout(updates, 4000);
+let shown = Date.now();
+document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - shown > 3e4) { shown = Date.now(); opens(); caps(); metals(); } if (!document.hidden) charts.forEach(c => { if (sockOf(c.sym) && !sockOf(c.sym).up && !c.sample) c.load(true); c.dirty(); }); });
+theme(); active = Math.min(S.act || 0, S.lay === 'l4' ? 3 : S.lay === 'l1' ? 0 : 1); layout(S.lay); foot(); opens(); caps(1); metals(1); save(); if (!S.seen) welcome(); setTimeout(updates, 4000);
 document.fonts?.ready.then(() => charts.forEach(c => c.dirty()));
 window.__tm = { get charts() { return charts; }, get S() { return S; }, T, IND, setTool, draws, sBN, get draft() { return draft; } };
 }
