@@ -4,7 +4,7 @@ Live charts for crypto, forex, commodities and shares, on your phone or in a bro
 
 - 54 indicators and 83 drawing tools
 - Price and trend-line alerts, bar replay, and up to four linked charts
-- A buy and sell strategy with past results, and notifications after each daily close
+- A momentum strategy and buy zones with past results, and notifications after each daily close
 - Automatic support and resistance, and a summary of what the indicators show
 
 ## Use it
