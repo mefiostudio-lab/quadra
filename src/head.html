@@ -48,7 +48,7 @@ select option{background:var(--panel);color:var(--ink)}
 .msg button{background:var(--acc);color:var(--bg);margin-top:10px}
 #side{grid-area:side;width:312px;background:var(--panel);display:flex;flex-direction:column;overflow:hidden}
 #side[hidden]{display:none}
-#tabs{display:flex;padding:6px 6px 0}#tabs button{flex:1;padding:0 4px;border-radius:6px 6px 0 0;color:var(--dim);font-weight:500}#tabs button.on{background:var(--lift);color:var(--ink)}
+#tabs{display:flex;padding:6px 6px 0}#tabs button{flex:1 1 auto;padding:0 3px;font-size:13.5px;border-radius:6px 6px 0 0;color:var(--dim);font-weight:500}#tabs button.on{background:var(--lift);color:var(--ink)}
 #pan{flex:1;overflow-y:auto;padding:6px 8px 10px;overscroll-behavior:contain}
 #pan h3{margin:14px 0 6px;font-size:14px;font-weight:600}#pan h3:first-child{margin-top:0}
 #pan p{margin:6px 0;color:var(--dim);font-size:13px}
@@ -60,6 +60,9 @@ select option{background:var(--panel);color:var(--ink)}
 .up{color:var(--up)}.down{color:var(--down)}.dim{color:var(--dim)}
 .r{display:flex;justify-content:space-between;gap:10px;padding:5px 0;font-size:13.5px}.r span:last-child{text-align:right}
 .meter{display:flex;height:12px;border-radius:6px;overflow:hidden;gap:2px;margin:8px 0}.meter i{display:block}
+.chk{display:grid!important;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr) 46px 70px;align-items:center}.chk>*{text-align:right}.chk>:first-child{text-align:left}.chk b{font-weight:600}
+.big{font-size:16px!important}.ck2{display:flex;align-items:center;gap:10px;min-height:40px;font-size:14px}.ck2 input{width:20px;height:20px;accent-color:var(--acc);flex:none}
+#pan summary{padding:10px 0;cursor:pointer;font-weight:500}.g3{display:grid;grid-template-columns:1fr 1fr;gap:10px}.g3 label{display:flex;flex-direction:column;justify-content:space-between;gap:4px;font-size:13px;color:var(--dim)}.g3 input{width:100%;height:40px;background:var(--lift);border:0;border-radius:6px;padding:0 10px;font-size:16px;color:var(--ink)}
 .full{width:100%;background:var(--lift);margin:4px 0}.pri{background:var(--acc)!important;color:var(--bg)}
 #foot{grid-area:foot;display:flex;align-items:center;gap:2px;padding:3px 8px;background:var(--panel);overflow-x:auto;scrollbar-width:none;font-size:13px}
 #foot button{height:28px;flex:none}#foot #clock{margin-left:auto;color:var(--dim);white-space:nowrap;padding-left:12px}
@@ -85,6 +88,7 @@ dialog::backdrop{background:rgba(10,6,14,.5)}
 .db h3{font-size:15px;margin:18px 0 4px;font-weight:600}.db p{margin:4px 0 8px;color:var(--dim);font-size:14px;max-width:62ch}
 .db a{color:var(--acc)}
 #sideb{display:inline-flex}
+.lgc{pointer-events:auto;height:28px;min-width:38px;padding:0 8px;background:var(--lift);margin-top:3px;font-size:12.5px;gap:3px}.lgc svg{width:16px;height:16px}
 @media(hover:none){.row button{opacity:.75}}
 @media(max-width:760px){
 body{grid-template:"top" auto "stage" minmax(0,1fr) "rail" auto "foot" auto/minmax(0,1fr)}

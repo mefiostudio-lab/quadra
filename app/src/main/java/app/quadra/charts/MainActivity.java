@@ -3,9 +3,6 @@ package app.quadra.charts;
 import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.Manifest;
-import android.app.NotificationChannel;
-import android.app.NotificationManager;
-import android.app.PendingIntent;
 import android.content.ContentValues;
 import android.content.Intent;
 import android.content.pm.PackageManager;
@@ -28,7 +25,6 @@ import android.widget.FrameLayout;
 import android.widget.Toast;
 import android.window.OnBackInvokedDispatcher;
 
-import androidx.core.app.NotificationCompat;
 import androidx.core.content.FileProvider;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
@@ -43,7 +39,6 @@ import java.io.OutputStream;
 public class MainActivity extends Activity {
     private static final int PICK = 1;
     private static final String START = "https://appassets.androidplatform.net/assets/index.html";
-    private static final String CHANNEL = "alerts";
     private FrameLayout root;
     private WebView web;
     private ValueCallback<Uri[]> pending;
@@ -202,14 +197,28 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public void notify(String title, String text) {
-            NotificationManager m = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
-            if (Build.VERSION.SDK_INT >= 26)
-                m.createNotificationChannel(new NotificationChannel(CHANNEL, "Price alerts", NotificationManager.IMPORTANCE_HIGH));
-            PendingIntent open = PendingIntent.getActivity(MainActivity.this, 0, new Intent(MainActivity.this, MainActivity.class), PendingIntent.FLAG_IMMUTABLE);
-            m.notify((int) (System.currentTimeMillis() & 0xfffffff), new NotificationCompat.Builder(MainActivity.this, CHANNEL)
-                    .setSmallIcon(R.drawable.ic_alert).setContentTitle(title).setContentText(text)
-                    .setStyle(new NotificationCompat.BigTextStyle().bigText(text))
-                    .setPriority(NotificationCompat.PRIORITY_HIGH).setAutoCancel(true).setContentIntent(open).build());
+            Notes.show(MainActivity.this, title, text);
+        }
+
+        /** Which symbols and signals to check in the background. */
+        @JavascriptInterface
+        public void strategy(String config) {
+            StrategyWorker.schedule(getApplicationContext(), config);
+        }
+
+        @JavascriptInterface
+        public void testStrategy() {
+            StrategyWorker.test(getApplicationContext());
+        }
+
+        @JavascriptInterface
+        public String strategyStatus() {
+            return Notes.prefs(MainActivity.this).getString("status", "No background check has run yet.");
+        }
+
+        @JavascriptInterface
+        public boolean once(String key) {
+            return Notes.once(MainActivity.this, key);
         }
 
         @JavascriptInterface
