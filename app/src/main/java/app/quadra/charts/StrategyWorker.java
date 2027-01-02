@@ -31,10 +31,15 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.net.URLEncoder;
 import java.text.DateFormat;
+import java.util.ArrayList;
+import java.util.Calendar;
 import java.util.Date;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Iterator;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
@@ -45,6 +50,8 @@ import java.util.concurrent.TimeUnit;
 public class StrategyWorker extends Worker {
     private static final String NAME = "strategy";
     private static final long DAY = 86400000L;
+    /** Tickers read by the rules in one go, to keep memory use small. */
+    private static final int BATCH = 10;
 
     public StrategyWorker(@NonNull Context context, @NonNull WorkerParameters params) {
         super(context, params);
@@ -59,7 +66,7 @@ public class StrategyWorker extends Worker {
             any = trade || j.getJSONArray("items").length() > 0;
         } catch (Exception ignored) { }
         SharedPreferences p = Notes.prefs(c);
-        if (!config.equals(p.getString("config", ""))) p.edit().putString("config", config).putLong("day", 0).apply();
+        if (!config.equals(p.getString("config", ""))) p.edit().putString("config", config).apply();
         WorkManager w = WorkManager.getInstance(c);
         if (!any) {
             w.cancelUniqueWork(NAME);
@@ -93,11 +100,15 @@ public class StrategyWorker extends Worker {
         String config = p.getString("config", "");
         long now = System.currentTimeMillis(), day = now / DAY;
         if (config.isEmpty()) return Result.success();
-        // once per daily close, and give Kraken five minutes to finish the candle
-        boolean daily = test || (p.getLong("day", 0) != day && now % DAY >= 300000L);
         try {
             JSONObject cfg = new JSONObject(config);
-            JSONArray items = cfg.getJSONArray("items"), trades = list(cfg, "trades"), alerts = list(cfg, "alerts"), data = new JSONArray(), open = new JSONArray(), near = new JSONArray();
+            // Once per daily close for each ticker. Give Kraken five minutes to finish the candle, and wait for the hour the person chose.
+            Set<String> got = new HashSet<>(p.getLong("gotDay", 0) == day ? p.getStringSet("got", new HashSet<>()) : new HashSet<>());
+            boolean daily = test || (now % DAY >= 300000L && Calendar.getInstance().get(Calendar.HOUR_OF_DAY) >= cfg.optInt("quiet", 0));
+            JSONArray all = cfg.getJSONArray("items"), items = new JSONArray(), trades = list(cfg, "trades"), alerts = list(cfg, "alerts"), data = new JSONArray(), open = new JSONArray(), near = new JSONArray();
+            for (int i = 0; daily && i < all.length(); i++)
+                if (test || !got.contains(key(all.getJSONObject(i)))) items.put(all.getJSONObject(i));
+            daily = items.length() > 0;
             if (!daily && trades.length() == 0 && alerts.length() == 0) return Result.success();
             // one market that cannot be reached must not stop the others
             Map<String, JSONArray> seen = new HashMap<>();
@@ -107,40 +118,63 @@ public class StrategyWorker extends Worker {
                 if (!seen.containsKey(id)) {
                     JSONArray b = new JSONArray();
                     try {
-                        b = quarterHours(a);
+                        b = candles(a, 15);
                     } catch (IOException | JSONException ignored) { }
                     seen.put(id, b);
                 }
                 near.put(seen.get(id));
             }
+            int missed = 0;
             for (int i = 0; i < trades.length(); i++) {
                 JSONObject it = trades.getJSONObject(i), d = new JSONObject();
-                d.put("day", candles(it, 1440));
-                d.put("hour", candles(it, 60));
+                try {
+                    d.put("day", candles(it, 1440));
+                    d.put("hour", candles(it, 60));
+                } catch (IOException | JSONException x) {
+                    d = new JSONObject();
+                    missed++;
+                }
                 open.put(d);
             }
-            for (int i = 0; daily && i < items.length(); i++) {
+            int failed = 0, read = 0, size = items.length();
+            JSONArray found = new JSONArray(), part = new JSONArray();
+            List<String> done = new ArrayList<>();
+            for (int i = 0; i < size; i++) {
                 JSONObject it = items.getJSONObject(i), d = new JSONObject();
-                d.put("day", candles(it, 1440));
-                d.put("week", candles(it, 10080));
-                data.put(d);
-            }
-            String out = run(c, "JSON.stringify(bgCheck(" + config + "," + data + "," + now + "," + test
-                    + ").concat(tradeCheck(" + config + "," + open + "," + now + "," + test + "), alertCheck(" + list(cfg, "alerts") + "," + near + ")))");
-            JSONArray found = new JSONArray(out);
-            int sent = 0;
-            for (int i = 0; i < found.length(); i++) {
-                JSONObject f = found.getJSONObject(i);
-                if (Notes.once(c, f.getString("key"))) {
-                    Notes.show(c, f.getString("title"), f.getString("text"));
-                    sent++;
+                try {
+                    d.put("day", candles(it, 1440));
+                    // tickers from the whole list bring their all-time high along, so they need no weekly prices
+                    d.put("week", it.optInt("scan") == 1 ? new JSONArray() : candles(it, 10080));
+                    data.put(d);
+                    part.put(it);
+                    done.add(key(it));
+                    read++;
+                } catch (IOException | JSONException x) {
+                    // no connection: stop early and try again at the next look
+                    if (++failed >= 4 && read == 0) size = i + 1;
+                }
+                if (part.length() > 0 && (part.length() == BATCH || i == size - 1)) {
+                    JSONObject some = new JSONObject(config).put("items", part);
+                    some.remove("alerts");
+                    add(found, run(c, "JSON.stringify(bgCheck(" + some + "," + data + "," + now + "," + test + "))"));
+                    part = new JSONArray();
+                    data = new JSONArray();
                 }
             }
+            if (trades.length() > 0 || alerts.length() > 0)
+                add(found, run(c, "JSON.stringify(tradeCheck(" + config + "," + open + "," + now + "," + test + ").concat(alertCheck(" + alerts + "," + near + ")))"));
+            int sent = test ? tell(c, scanTest(found, read, items.length())) : tell(c, found);
             SharedPreferences.Editor e = p.edit().putString("status", "Last background check: "
                     + DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(new Date(now))
-                    + (test ? " (test)." : sent == 0 ? ", nothing new." : ", " + sent + " sent."));
-            if (daily && !test) e.putLong("day", day);
+                    + (test ? " (test)" : sent == 0 ? ", nothing new" : ", " + sent + " sent")
+                    + (read + failed > 0 ? ". Read " + read + " of " + items.length() + " tickers." : ".")
+                    + (missed > 0 ? " " + missed + " open trade" + (missed == 1 ? "" : "s") + " could not be read." : ""));
+            if (daily && !test) {
+                got.addAll(done);
+                e.putLong("gotDay", day).putStringSet("got", got);
+            }
             e.apply();
+            // tickers that could not be read are tried again at the next look
             return Result.success();
         } catch (Exception x) {
             p.edit().putString("status", "The last background check could not finish (" + x.getMessage() + "). It will try again.").apply();
@@ -148,12 +182,62 @@ public class StrategyWorker extends Worker {
         }
     }
 
-    /** 15-minute candles for an alert, from the same place its chart uses. */
-    private static JSONArray quarterHours(JSONObject item) throws Exception {
-        String src = item.getString("src"), pair = URLEncoder.encode(item.getString("pair"), "UTF-8");
-        if ("kr".equals(src)) return candles(item, 15);
-        String base = "bf".equals(src) ? "https://fapi.binance.com/fapi/v1/klines" : "https://data-api.binance.vision/api/v3/klines";
-        return new JSONArray(fetch(base + "?symbol=" + pair + "&interval=15m&limit=700"));
+    private static String key(JSONObject item) {
+        return item.optString("id") + (item.optInt("scan") == 1 ? "" : "+");
+    }
+
+    private static void add(JSONArray to, String json) throws JSONException {
+        JSONArray a = new JSONArray(json);
+        for (int i = 0; i < a.length(); i++) to.put(a.getJSONObject(i));
+    }
+
+    /** Send what has not been sent yet. Four or more trading signals at once become one message. */
+    private static int tell(Context c, JSONArray found) throws JSONException {
+        List<JSONObject> fresh = new ArrayList<>();
+        StringBuilder lines = new StringBuilder();
+        int signals = 0;
+        for (int i = 0; i < found.length(); i++) {
+            JSONObject f = found.getJSONObject(i);
+            if (!Notes.once(c, f.getString("key"))) continue;
+            fresh.add(f);
+            if (f.optInt("g") == 1) {
+                signals++;
+                lines.append(lines.length() > 0 ? "\n" : "").append(f.optString("line"));
+            }
+        }
+        int sent = 0;
+        for (JSONObject f : fresh) {
+            if (signals >= 4 && f.optInt("g") == 1) continue;
+            Notes.show(c, f.getString("title"), f.getString("text"), f.optString("open"));
+            sent++;
+        }
+        if (signals >= 4) {
+            Notes.show(c, signals + " trading signals", lines.toString(), "signals");
+            sent++;
+        }
+        return sent;
+    }
+
+    /** The test reads every ticker for real, then answers in one message. */
+    private static JSONArray scanTest(JSONArray found, int read, int all) throws JSONException {
+        JSONArray out = new JSONArray();
+        StringBuilder hit = new StringBuilder();
+        int scanned = 0, open = 0;
+        for (int i = 0; i < found.length(); i++) {
+            JSONObject f = found.getJSONObject(i);
+            if (f.optInt("scan") != 1) {
+                out.put(f);
+                continue;
+            }
+            scanned++;
+            open += f.optInt("open");
+            if (f.optInt("hit") == 1) hit.append(hit.length() > 0 ? ", " : "").append(f.optString("name"));
+        }
+        if (scanned > 0 || all > 0)
+            out.put(new JSONObject().put("key", "scantest" + System.currentTimeMillis()).put("open", "signals").put("title", "Ticker check works")
+                    .put("text", "Read " + read + " of " + all + " tickers. Buy signals at the last daily close: " + (hit.length() > 0 ? hit : "none")
+                            + ". Strategy is in a buy on " + open + "."));
+        return out;
     }
 
     private static String fetch(String url) throws Exception {
@@ -165,14 +249,24 @@ public class StrategyWorker extends Worker {
             return read(h.getInputStream());
         } finally {
             h.disconnect();
-            Thread.sleep(300);
+            Thread.sleep(450);
         }
     }
 
     private static JSONArray candles(JSONObject item, int minutes) throws Exception {
+        String src = item.optString("src", "kr");
+        if (!"kr".equals(src)) {
+            String base = "bf".equals(src) ? "https://fapi.binance.com/fapi/v1/klines" : "https://data-api.binance.vision/api/v3/klines";
+            return new JSONArray(fetch(base + "?symbol=" + URLEncoder.encode(item.getString("pair"), "UTF-8")
+                    + "&interval=" + (minutes == 15 ? "15m" : minutes == 60 ? "1h" : minutes == 1440 ? "1d" : "1w") + "&limit=720"));
+        }
         String u = "https://api.kraken.com/0/public/OHLC?interval=" + minutes + "&pair=" + URLEncoder.encode(item.getString("pair"), "UTF-8")
                 + (item.optInt("tok") == 1 ? "&asset_class=tokenized_asset" : "");
         JSONObject r = new JSONObject(fetch(u));
+        if (r.getJSONArray("error").toString().contains("Too many")) {
+            Thread.sleep(4000);
+            r = new JSONObject(fetch(u));
+        }
         if (r.getJSONArray("error").length() > 0) throw new IOException("Kraken: " + r.getJSONArray("error").getString(0));
         JSONObject o = r.getJSONObject("result");
         for (Iterator<String> k = o.keys(); k.hasNext(); ) {

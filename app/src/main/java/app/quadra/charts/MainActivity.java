@@ -44,6 +44,12 @@ public class MainActivity extends Activity {
     private ValueCallback<Uri[]> pending;
     private String insetJs = "";
 
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+    }
+
     @SuppressLint("SetJavaScriptEnabled")
     @Override
     protected void onCreate(Bundle saved) {
@@ -197,7 +203,52 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public void notify(String title, String text) {
-            Notes.show(MainActivity.this, title, text);
+            Notes.show(MainActivity.this, title, text, "");
+        }
+
+        @JavascriptInterface
+        public void notifyOpen(String title, String text, String open) {
+            Notes.show(MainActivity.this, title, text, open);
+        }
+
+        /** What a tapped notification asked for. Given once. */
+        @JavascriptInterface
+        public String opened() {
+            Intent i = getIntent();
+            String id = i == null ? null : i.getStringExtra("open");
+            if (id == null) return "";
+            i.removeExtra("open");
+            return id;
+        }
+
+        @JavascriptInterface
+        public boolean canNotify() {
+            return androidx.core.app.NotificationManagerCompat.from(MainActivity.this).areNotificationsEnabled();
+        }
+
+        @JavascriptInterface
+        public void notifySettings() {
+            runOnUiThread(() -> startActivity(new Intent(Build.VERSION.SDK_INT >= 26 ? android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS : android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
+                    .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, getPackageName()).setData(Build.VERSION.SDK_INT >= 26 ? null : Uri.parse("package:" + getPackageName()))));
+        }
+
+        /** Whether Android lets Quadra check on time while the phone sleeps. */
+        @JavascriptInterface
+        public boolean batteryOk() {
+            android.os.PowerManager m = (android.os.PowerManager) getSystemService(POWER_SERVICE);
+            return m == null || m.isIgnoringBatteryOptimizations(getPackageName());
+        }
+
+        @SuppressLint("BatteryLife")
+        @JavascriptInterface
+        public void batteryAsk() {
+            runOnUiThread(() -> {
+                try {
+                    startActivity(new Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + getPackageName())));
+                } catch (android.content.ActivityNotFoundException e) {
+                    startActivity(new Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS));
+                }
+            });
         }
 
         /** Which symbols and signals to check in the background. */

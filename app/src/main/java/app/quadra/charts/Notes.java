@@ -23,15 +23,18 @@ final class Notes {
         return c.getSharedPreferences("strategy", Context.MODE_PRIVATE);
     }
 
-    static void show(Context c, String title, String text) {
+    /** open: the ticker to show when the message is tapped, or "signals" for the whole list. */
+    static void show(Context c, String title, String text, String open) {
         NotificationManager m = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
         if (Build.VERSION.SDK_INT >= 26)
             m.createNotificationChannel(new NotificationChannel(CHANNEL, "Price alerts", NotificationManager.IMPORTANCE_HIGH));
-        PendingIntent open = PendingIntent.getActivity(c, 0, new Intent(c, MainActivity.class), PendingIntent.FLAG_IMMUTABLE);
-        m.notify((title + text).hashCode(), new NotificationCompat.Builder(c, CHANNEL)
+        int id = (title + text).hashCode();
+        PendingIntent tap = PendingIntent.getActivity(c, id, new Intent(c, MainActivity.class).putExtra("open", open),
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        m.notify(id, new NotificationCompat.Builder(c, CHANNEL)
                 .setSmallIcon(R.drawable.ic_alert).setContentTitle(title).setContentText(text)
                 .setStyle(new NotificationCompat.BigTextStyle().bigText(text))
-                .setPriority(NotificationCompat.PRIORITY_HIGH).setAutoCancel(true).setContentIntent(open).build());
+                .setPriority(NotificationCompat.PRIORITY_HIGH).setAutoCancel(true).setContentIntent(tap).build());
     }
 
     /** True the first time a signal is seen, so the app and the background check never both send it. */
@@ -39,7 +42,7 @@ final class Notes {
         SharedPreferences p = prefs(c);
         Set<String> sent = new HashSet<>(p.getStringSet("sent", new HashSet<>()));
         if (!sent.add(key)) return false;
-        if (sent.size() > 600) { sent.clear(); sent.add(key); }
+        if (sent.size() > 1500) { sent.clear(); sent.add(key); }
         p.edit().putStringSet("sent", sent).commit();
         return true;
     }
