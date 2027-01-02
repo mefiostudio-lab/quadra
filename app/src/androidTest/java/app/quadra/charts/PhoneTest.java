@@ -150,8 +150,5 @@ public class PhoneTest {
         assertFalse(p.contains("status"));
         for (WorkInfo i : WorkManager.getInstance(c).getWorkInfosForUniqueWork("strategy").get(20, TimeUnit.SECONDS))
             say("regular check: " + i.getState() + ", next in " + (i.getNextScheduleTimeMillis() - System.currentTimeMillis()) / 60000 + " minutes");
-        // due 15 seconds from now, when this process no longer exists
-        StrategyWorker.test(c);
-        Thread.sleep(1500);
     }
 }

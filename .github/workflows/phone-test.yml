@@ -20,6 +20,7 @@ jobs:
           gradle-version: '8.14.3'
       - name: Install Android 16 SDK
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0" > /dev/null
+      - run: pip install pillow
       - name: Build
         run: gradle assembleDebug assembleDebugAndroidTest --no-daemon
       - name: Allow fast emulation
