@@ -91,6 +91,9 @@ public class PhoneTest {
         say("tickers handed to the background check: " + cfg.getJSONArray("items").length());
         assertTrue(cfg.getJSONArray("items").length() > 30);
         Thread.sleep(4000);
+        // close the first-run welcome
+        ui.pressBack();
+        Thread.sleep(1500);
         shot("1-open");
         ui.pressHome();
         Thread.sleep(1500);
@@ -133,13 +136,22 @@ public class PhoneTest {
         Notes.show(c, "4 trading signals", "test", "signals");
         find("4 trading signals", 5).getNotification().contentIntent.send();
         boolean seen = ui.wait(Until.hasObject(By.textContains("any of my tickers")), 25000);
-        Thread.sleep(20000);
+        say("scan finished on screen: " + ui.wait(Until.hasObject(By.textContains("tickers checked at")), 120000));
         shot("3-signals");
         say("tap opened the Signals screen: " + seen);
+        Notes.show(c, "SOLUSD: buy signal", "test", "K:SOL/USD");
+        find("SOLUSD: buy signal", 5).getNotification().contentIntent.send();
+        say("tap opened Solana: " + ui.wait(Until.hasObject(By.textContains("Solana, daily")), 30000));
+        shot("4-solana");
         m.cancelAll();
         ui.pressHome();
         // leave a clean slate for the killed-app step
         p.edit().putString("config", cfg.toString()).remove("gotDay").remove("sent").remove("status").commit();
         assertFalse(p.contains("status"));
+        for (WorkInfo i : WorkManager.getInstance(c).getWorkInfosForUniqueWork("strategy").get(20, TimeUnit.SECONDS))
+            say("regular check: " + i.getState() + ", next in " + (i.getNextScheduleTimeMillis() - System.currentTimeMillis()) / 60000 + " minutes");
+        // due 15 seconds from now, when this process no longer exists
+        StrategyWorker.test(c);
+        Thread.sleep(1500);
     }
 }
