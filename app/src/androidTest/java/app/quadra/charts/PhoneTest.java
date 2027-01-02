@@ -154,6 +154,22 @@ public class PhoneTest {
         say("tap opened Solana: " + ui.wait(Until.hasObject(By.textContains("Solana, daily")), 30000));
         shot("4-solana");
         m.cancelAll();
+        JSONArray all = new JSONArray();
+        for (int i = 0, ready = 0; i < 48 && ready < 30; i++) {
+            Thread.sleep(5000);
+            all = new JSONObject(p.getString("config", "{}")).getJSONArray("items");
+            ready = 0;
+            for (int k = 0; k < all.length(); k++) if (!all.getJSONObject(k).isNull("rec")) ready++;
+        }
+        for (int k = 0; k < all.length(); k++) say("REC " + all.getJSONObject(k).getString("s") + " " + all.getJSONObject(k).opt("rec"));
+        Notes.show(c, "5 trading signals", "test", "signals");
+        ui.pressHome();
+        tap("5 trading signals");
+        Thread.sleep(6000);
+        ui.swipe(ui.getDisplayWidth() / 2, ui.getDisplayHeight() * 9 / 10, ui.getDisplayWidth() / 2, ui.getDisplayHeight() / 2, 20);
+        Thread.sleep(1500);
+        shot("5-records");
+        m.cancelAll();
         ui.pressHome();
         // leave a clean slate for the killed-app step
         p.edit().putString("config", cfg.toString()).remove("gotDay").remove("sent").remove("status").commit();
