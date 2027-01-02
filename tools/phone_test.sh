@@ -3,6 +3,7 @@
 P=app.quadra.charts
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+adb shell settings put global hide_error_dialogs 1
 adb logcat -c
 adb shell am instrument -w $P.test/androidx.test.runner.AndroidJUnitRunner | tee result.txt
 adb logcat -d -s QTEST:I | sed 's/.*QTEST *: //'

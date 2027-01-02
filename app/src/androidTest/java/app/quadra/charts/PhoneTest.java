@@ -61,6 +61,14 @@ public class PhoneTest {
         return null;
     }
 
+    private void tap(String title) throws Exception {
+        find(title, 5);
+        ui.openNotification();
+        androidx.test.uiautomator.UiObject2 o = ui.wait(Until.findObject(By.textContains(title)), 10000);
+        say("found in the shade: " + (o != null));
+        if (o != null) o.click();
+    }
+
     private static String text(StatusBarNotification n) {
         return n.getNotification().extras.getCharSequence("android.title") + " / " + n.getNotification().extras.getCharSequence("android.text");
     }
@@ -92,7 +100,8 @@ public class PhoneTest {
         assertTrue(cfg.getJSONArray("items").length() > 30);
         Thread.sleep(4000);
         // close the first-run welcome
-        ui.pressBack();
+        androidx.test.uiautomator.UiObject2 start = ui.wait(Until.findObject(By.textContains("Start charting")), 15000);
+        if (start != null) start.click();
         Thread.sleep(1500);
         shot("1-open");
         ui.pressHome();
@@ -134,13 +143,14 @@ public class PhoneTest {
 
         // tapping opens the right screen
         Notes.show(c, "4 trading signals", "test", "signals");
-        find("4 trading signals", 5).getNotification().contentIntent.send();
+        tap("4 trading signals");
         boolean seen = ui.wait(Until.hasObject(By.textContains("any of my tickers")), 25000);
         say("scan finished on screen: " + ui.wait(Until.hasObject(By.textContains("tickers checked at")), 120000));
         shot("3-signals");
         say("tap opened the Signals screen: " + seen);
         Notes.show(c, "SOLUSD: buy signal", "test", "K:SOL/USD");
-        find("SOLUSD: buy signal", 5).getNotification().contentIntent.send();
+        ui.pressHome();
+        tap("SOLUSD: buy signal");
         say("tap opened Solana: " + ui.wait(Until.hasObject(By.textContains("Solana, daily")), 30000));
         shot("4-solana");
         m.cancelAll();
